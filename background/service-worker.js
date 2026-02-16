@@ -67,3 +67,73 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .catch((error) => sendResponse({ ok: false, error: normalizeError(error) }));
     return true;
   }
+
+  if (message.type === MESSAGE_TYPES.GET_CACHE_STATS) {
+    getCacheStats()
+      .then((stats) => sendResponse({ ok: true, stats }))
+      .catch((error) => sendResponse({ ok: false, error: normalizeError(error) }));
+    return true;
+  }
+
+  return false;
+});
+
+async function handleExplainTerm(payload) {
+  const term = normalizeTerm(payload.term);
+  if (!term) {
+    throw new Error("No valid term selected.");
+  }
+
+  const context = normalizeContext(payload.context);
+  const language = (payload.language || "en-US").slice(0, 16);
+
+  const settings = await getMergedSettings();
+  const provider = settings.provider;
+  const model = settings.models[provider];
+  const apiKey = settings.apiKeys[provider];
+
+  if (!SUPPORTED_PROVIDERS.includes(provider)) {
+    throw new Error("Unsupported provider configured.");
+  }
+
+  if (!provider || !model) {
+    throw new Error("Provider or model is not configured.");
+  }
+
+  if (!apiKey) {
+    throw new Error(`Missing API key for ${provider}. Configure it in the extension popup.`);
+  }
+
+  const cacheKey = buildCacheKey(provider, model, term, context, language);
+  const cached = await getCachedExplanation(cacheKey);
+  if (cached) {
+    return {
+      explanation: cached.explanation,
+      meta: {
+        provider,
+        model,
+        cached: true
+      }
+    };
+  }
+
+  if (inFlightRequests.has(cacheKey)) {
+    return inFlightRequests.get(cacheKey);
+  }
+
+  const requestPromise = (async () => {
+    consumeRateLimitToken(provider);
+
+    const explanation = await requestWithRetry(
+      () =>
+        requestExplanationFromProvider({
+          provider,
+          model,
+          apiKey,
+          term,
+          context,
+          language
+        }),
+      2
+    );
+
