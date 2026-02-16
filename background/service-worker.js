@@ -556,3 +556,73 @@ async function setCachedExplanation(cacheKey, value) {
 
 async function clearCache() {
   await storageSet({ [STORAGE_KEYS.CACHE]: {} });
+}
+
+async function getCacheStats() {
+  const raw = await storageGet(STORAGE_KEYS.CACHE);
+  const cache = raw[STORAGE_KEYS.CACHE] || {};
+  const pruned = pruneCache(cache);
+  const entries = Object.keys(pruned).length;
+
+  if (entries !== Object.keys(cache).length) {
+    await storageSet({ [STORAGE_KEYS.CACHE]: pruned });
+  }
+
+  return {
+    entries,
+    ttlDays: Math.round(CACHE_TTL_MS / (24 * 60 * 60 * 1000)),
+    maxEntries: CACHE_MAX_ENTRIES
+  };
+}
+
+async function loadPrunedCache() {
+  const raw = await storageGet(STORAGE_KEYS.CACHE);
+  const cache = raw[STORAGE_KEYS.CACHE] || {};
+  const pruned = pruneCache(cache);
+
+  if (Object.keys(pruned).length !== Object.keys(cache).length) {
+    await storageSet({ [STORAGE_KEYS.CACHE]: pruned });
+  }
+
+  return pruned;
+}
+
+function pruneCache(cacheObject) {
+  const now = Date.now();
+  const entries = Object.entries(cacheObject || {}).filter(([, value]) => {
+    if (!value || typeof value !== "object") {
+      return false;
+    }
+    return now - (value.createdAt || 0) <= CACHE_TTL_MS;
+  });
+
+  entries.sort((a, b) => (b[1].lastAccess || 0) - (a[1].lastAccess || 0));
+  const kept = entries.slice(0, CACHE_MAX_ENTRIES);
+
+  const result = {};
+  for (const [key, value] of kept) {
+    result[key] = value;
+  }
+
+  return result;
+}
+
+function buildCacheKey(provider, model, term, context, language) {
+  const contextHash = hashString(context || "");
+  const termHash = normalizeTerm(term);
+  const lang = (language || "en-US").toLowerCase();
+  return `${provider}|${model}|${termHash}|${contextHash}|${lang}`;
+}
+
+function hashString(value) {
+  let hash = 2166136261;
+  for (let i = 0; i < value.length; i += 1) {
+    hash ^= value.charCodeAt(i);
+    hash +=
+      (hash << 1) +
+      (hash << 4) +
+      (hash << 7) +
+      (hash << 8) +
+      (hash << 24);
+  }
+  return (hash >>> 0).toString(16);
