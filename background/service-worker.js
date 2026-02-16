@@ -207,3 +207,73 @@ async function requestOpenAI({ model, apiKey, systemPrompt, userPrompt }) {
       model,
       temperature: 0.2,
       max_tokens: 220,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ]
+    })
+  });
+
+  const data = await parseJsonResponse(response, "OpenAI");
+  const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!text) {
+    throw new Error("OpenAI returned an empty response.");
+  }
+
+  return text;
+}
+
+async function requestAnthropic({ model, apiKey, systemPrompt, userPrompt }) {
+  const response = await fetchWithTimeout("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01"
+    },
+    body: JSON.stringify({
+      model,
+      max_tokens: 220,
+      temperature: 0.2,
+      system: systemPrompt,
+      messages: [
+        {
+          role: "user",
+          content: userPrompt
+        }
+      ]
+    })
+  });
+
+  const data = await parseJsonResponse(response, "Anthropic");
+  const blocks = data && data.content;
+  if (!Array.isArray(blocks) || !blocks.length || !blocks[0].text) {
+    throw new Error("Anthropic returned an empty response.");
+  }
+
+  return blocks.map((entry) => entry.text || "").join("\n");
+}
+
+async function requestGroq({ model, apiKey, systemPrompt, userPrompt }) {
+  const response = await fetchWithTimeout("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      max_tokens: 220,
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
+      ]
+    })
+  });
+
+  const data = await parseJsonResponse(response, "Groq");
+  const text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+  if (!text) {
+    throw new Error("Groq returned an empty response.");
+  }
