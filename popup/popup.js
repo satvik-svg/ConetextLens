@@ -264,3 +264,70 @@ function readSecret(value) {
     return "";
   }
 
+  normalized = stripWrappingQuotes(normalized);
+  const assignmentMatch = normalized.match(/^(?:[A-Z0-9_]*API[_-]?KEY|[A-Z0-9_]*KEY)\s*=\s*(.+)$/i);
+  if (assignmentMatch && assignmentMatch[1]) {
+    normalized = assignmentMatch[1].trim();
+    normalized = stripWrappingQuotes(normalized);
+  }
+
+  normalized = normalized.replace(/^Bearer\s+/i, "").trim();
+  return normalized;
+}
+
+function stripWrappingQuotes(value) {
+  if (!value || value.length < 2) {
+    return value || "";
+  }
+
+  const first = value[0];
+  const last = value[value.length - 1];
+  if ((first === '"' || first === "'") && first === last) {
+    return value.slice(1, -1).trim();
+  }
+
+  return value;
+}
+
+function hasOwnKey(target, key) {
+  return Boolean(target && Object.prototype.hasOwnProperty.call(target, key));
+}
+
+function storageGet(key) {
+  return new Promise((resolve, reject) => {
+    chrome.storage.local.get([key], (result) => {
+      const runtimeError = chrome.runtime.lastError;
+      if (runtimeError) {
+        reject(new Error(runtimeError.message));
+        return;
+      }
+      resolve(result || {});
+    });
+  });
+}
+
+function storageSet(value) {
+  return new Promise((resolve, reject) => {
+    chrome.storage.local.set(value, () => {
+      const runtimeError = chrome.runtime.lastError;
+      if (runtimeError) {
+        reject(new Error(runtimeError.message));
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
+function sendMessage(payload) {
+  return new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage(payload, (response) => {
+      const runtimeError = chrome.runtime.lastError;
+      if (runtimeError) {
+        reject(new Error(runtimeError.message));
+        return;
+      }
+      resolve(response);
+    });
+  });
+}
