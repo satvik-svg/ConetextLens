@@ -64,3 +64,70 @@ function populateForm(settings) {
   refs.anthropicKey.value = settings.apiKeys.anthropic || "";
   refs.groqKey.value = settings.apiKeys.groq || "";
   refs.geminiKey.value = settings.apiKeys.gemini || "";
+
+  refs.openaiModel.value = settings.models.openai || "";
+  refs.anthropicModel.value = settings.models.anthropic || "";
+  refs.groqModel.value = settings.models.groq || "";
+  refs.geminiModel.value = settings.models.gemini || "";
+}
+
+async function onSave() {
+  const payload = {
+    provider: refs.provider.value,
+    apiKeys: {
+      openai: readSecret(refs.openaiKey.value),
+      anthropic: readSecret(refs.anthropicKey.value),
+      groq: readSecret(refs.groqKey.value),
+      gemini: readSecret(refs.geminiKey.value)
+    },
+    models: {
+      openai: refs.openaiModel.value.trim() || DEFAULT_SETTINGS.models.openai,
+      anthropic: refs.anthropicModel.value.trim() || DEFAULT_SETTINGS.models.anthropic,
+      groq: refs.groqModel.value.trim() || DEFAULT_SETTINGS.models.groq,
+      gemini: refs.geminiModel.value.trim() || DEFAULT_SETTINGS.models.gemini
+    }
+  };
+
+  if (!SUPPORTED_PROVIDERS.includes(payload.provider)) {
+    setStatus("Invalid provider selected", true);
+    return;
+  }
+
+  try {
+    await storageSet({ [STORAGE_KEYS.SETTINGS]: payload });
+    setStatus("Settings saved");
+  } catch (error) {
+    setStatus(error.message || "Failed to save settings", true);
+  }
+}
+
+async function onClearCache() {
+  try {
+    const response = await sendMessage({ type: MESSAGE_TYPES.CLEAR_CACHE });
+    if (!response || !response.ok) {
+      throw new Error(response && response.error ? response.error : "Failed to clear cache");
+    }
+    await refreshCacheStats();
+    setStatus("Cache cleared");
+  } catch (error) {
+    setStatus(error.message || "Failed to clear cache", true);
+  }
+}
+
+async function refreshCacheStats() {
+  try {
+    const response = await sendMessage({ type: MESSAGE_TYPES.GET_CACHE_STATS });
+    if (!response || !response.ok) {
+      throw new Error(response && response.error ? response.error : "Could not load cache stats");
+    }
+
+    const stats = response.stats;
+    refs.cacheStats.textContent = `${stats.entries} entries cached · ${stats.ttlDays}-day TTL · max ${stats.maxEntries}`;
+  } catch (error) {
+    refs.cacheStats.textContent = "Cache stats unavailable";
+    setStatus(error.message || "Failed to fetch cache stats", true);
+  }
+}
+
+function setStatus(message, isError = false) {
+  refs.status.textContent = message;
