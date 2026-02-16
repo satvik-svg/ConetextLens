@@ -381,3 +381,98 @@
     if (event.key === "Escape") {
       closePopup();
       return;
+    }
+
+    const triggerKeys = event.key === "Enter" || event.key === " ";
+    if (!triggerKeys) {
+      return;
+    }
+
+    const target = event.target;
+    if (!target || !(target instanceof Element)) {
+      return;
+    }
+
+    const highlightElement = target.closest(`[${HIGHLIGHT_ATTR}]`);
+    if (!highlightElement) {
+      return;
+    }
+
+    const highlightId = highlightElement.getAttribute(HIGHLIGHT_ATTR);
+    const record = highlightMap.get(highlightId);
+    if (!record) {
+      return;
+    }
+
+    event.preventDefault();
+    openPopup({
+      term: record.term,
+      explanation: record.explanation,
+      meta: formatMeta(record.meta),
+      anchorElement: highlightElement
+    });
+  }
+
+  function onViewportChange() {
+    if (!popupState || !popupState.isOpen) {
+      return;
+    }
+    positionPopup();
+  }
+
+  function onPotentialUrlChange() {
+    if (location.href === currentUrl) {
+      return;
+    }
+
+    currentUrl = location.href;
+    currentPageKey = buildPageKey();
+    closePopup();
+
+    loadHighlightsForCurrentPage()
+      .then(() => scheduleHighlightReapply())
+      .catch((error) => console.error("ContextLens URL change reload failed", error));
+  }
+
+  async function loadSettings() {
+    const stored = await storageGet(STORAGE_KEYS.SETTINGS);
+    settings = mergeSettings(stored[STORAGE_KEYS.SETTINGS]);
+  }
+
+  async function loadHighlightsForCurrentPage() {
+    const stored = await storageGet(STORAGE_KEYS.HIGHLIGHTS);
+    const all = stored[STORAGE_KEYS.HIGHLIGHTS] || {};
+    const pageList = Array.isArray(all[currentPageKey]) ? all[currentPageKey] : [];
+
+    highlightMap = new Map();
+    for (const item of pageList) {
+      if (!item || !item.id || !item.term || !item.explanation) {
+        continue;
+      }
+      highlightMap.set(item.id, item);
+    }
+  }
+
+  async function persistHighlightsForCurrentPage() {
+    const stored = await storageGet(STORAGE_KEYS.HIGHLIGHTS);
+    const all = stored[STORAGE_KEYS.HIGHLIGHTS] || {};
+
+    const sorted = Array.from(highlightMap.values()).sort((a, b) => a.createdAt - b.createdAt);
+    all[currentPageKey] = sorted.slice(-MAX_HIGHLIGHTS_PER_PAGE);
+
+    await storageSet({ [STORAGE_KEYS.HIGHLIGHTS]: all });
+  }
+
+  function scheduleHighlightReapply() {
+    if (reapplyTimer) {
+      clearTimeout(reapplyTimer);
+    }
+
+    reapplyTimer = setTimeout(() => {
+      reapplyTimer = null;
+      reapplyAllHighlights();
+    }, 220);
+  }
+
+  function reapplyAllHighlights() {
+    for (const record of highlightMap.values()) {
