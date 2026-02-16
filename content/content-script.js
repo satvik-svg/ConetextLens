@@ -189,3 +189,99 @@
           overflow: auto;
           white-space: pre-wrap;
           word-break: break-word;
+        }
+        .meta {
+          display: block;
+          padding: 8px 12px 10px;
+          border-top: 1px solid #334155;
+          font-size: 11px;
+          color: #94a3b8;
+        }
+        .error {
+          color: #fda4af;
+        }
+      </style>
+      <section class="panel" role="dialog" aria-live="polite" aria-label="ContextLens explanation popup">
+        <header class="header">
+          <span class="title"></span>
+          <button class="close" type="button" aria-label="Close explanation">×</button>
+        </header>
+        <div class="body"></div>
+        <div class="meta"></div>
+      </section>
+    `;
+
+    popupRefs = {
+      host,
+      panel: shadow.querySelector(".panel"),
+      title: shadow.querySelector(".title"),
+      body: shadow.querySelector(".body"),
+      meta: shadow.querySelector(".meta"),
+      close: shadow.querySelector(".close")
+    };
+
+    popupRefs.close.addEventListener("click", closePopup);
+  }
+
+  function injectHighlightStyles() {
+    if (document.getElementById(STYLE_ID)) {
+      return;
+    }
+
+    const style = document.createElement("style");
+    style.id = STYLE_ID;
+    style.textContent = `
+      .${HIGHLIGHT_CLASS} {
+        text-decoration: underline 2px rgba(245, 158, 11, 0.9) !important;
+        text-underline-offset: 2px !important;
+        background: rgba(251, 191, 36, 0.12) !important;
+        border-radius: 3px !important;
+        cursor: pointer !important;
+      }
+
+      .${HIGHLIGHT_CLASS}:focus-visible {
+        outline: 2px solid rgba(59, 130, 246, 0.9) !important;
+        outline-offset: 2px !important;
+      }
+    `;
+
+    document.head.appendChild(style);
+  }
+
+  async function onDoubleClick(event) {
+    if (isInsidePopup(event.target)) {
+      return;
+    }
+
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+      return;
+    }
+
+    const rawSelectedText = selection.toString();
+    const term = normalizeSelectedTerm(rawSelectedText);
+    if (!term) {
+      return;
+    }
+
+    const sourceRange = selection.getRangeAt(0).cloneRange();
+    const responseContainer = findClosestResponseContainer(sourceRange.startContainer);
+    if (!responseContainer) {
+      return;
+    }
+
+    const anchorRect = getSelectionRect(sourceRange);
+    if (!anchorRect) {
+      return;
+    }
+
+    const contextInfo = buildContextInfo(responseContainer, sourceRange, term);
+    const existing = findExistingHighlight(term, contextInfo.contextBefore, contextInfo.contextAfter);
+
+    if (existing) {
+      const existingElement = document.querySelector(`[${HIGHLIGHT_ATTR}="${cssEscape(existing.id)}"]`);
+      openPopup({
+        term: existing.term,
+        explanation: existing.explanation,
+        meta: formatMeta(existing.meta),
+        anchorElement: existingElement,
