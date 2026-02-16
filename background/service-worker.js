@@ -696,3 +696,73 @@ async function requestWithRetry(task, retries) {
 function sleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
+  });
+}
+
+async function getMergedSettings() {
+  const raw = await storageGet(STORAGE_KEYS.SETTINGS);
+  const merged = structuredClone(DEFAULT_SETTINGS);
+  const candidate = raw[STORAGE_KEYS.SETTINGS] || {};
+
+  const normalizedProvider = normalizeProvider(candidate.provider);
+  if (normalizedProvider) {
+    merged.provider = normalizedProvider;
+  }
+
+  for (const key of Object.keys(merged.models)) {
+    const model = readModel(candidate, key);
+    if (model) {
+      merged.models[key] = model;
+    }
+  }
+
+  for (const key of Object.keys(merged.apiKeys)) {
+    const apiKey = readApiKey(candidate, key);
+    if (apiKey) {
+      merged.apiKeys[key] = apiKey;
+    } else if (candidate.apiKeys && typeof candidate.apiKeys === "object" && hasOwnKey(candidate.apiKeys, key)) {
+      const value = candidate.apiKeys[key];
+      if (typeof value === "string") {
+        merged.apiKeys[key] = readSecret(value);
+      }
+    }
+  }
+
+  return merged;
+}
+
+function normalizeProvider(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  const normalized = value.trim().toLowerCase();
+  return SUPPORTED_PROVIDERS.includes(normalized) ? normalized : "";
+}
+
+function readModel(candidate, provider) {
+  const byProviderMap = readStringFromMap(candidate.models, provider);
+  if (byProviderMap) {
+    return byProviderMap;
+  }
+
+  const legacyField = readString(candidate[`${provider}Model`]);
+  if (legacyField) {
+    return legacyField;
+  }
+
+  return "";
+}
+
+function readApiKey(candidate, provider) {
+  const byProviderMap = readSecretFromMap(candidate.apiKeys, provider);
+  if (byProviderMap) {
+    return byProviderMap;
+  }
+
+  const legacyCandidates = [
+    `${provider}ApiKey`,
+    `${provider}_api_key`,
+    `${provider}Key`,
+    `${provider}_key`
+  ];
+
