@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ContextLens Settings</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="container">
+      <h1>ContextLens</h1>
+      <p class="subtitle">Inline explanations for ChatGPT and Claude</p>
+
+      <section>
+        <label for="provider">Active provider</label>
+        <select id="provider">
+          <option value="openai">OpenAI</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="groq">Groq</option>
+          <option value="gemini">Gemini</option>
+        </select>
+      </section>
+
+      <section>
+        <h2>API keys</h2>
+        <label for="openaiKey">OpenAI key</label>
+        <input id="openaiKey" type="password" placeholder="sk-..." autocomplete="off" />
+
+        <label for="anthropicKey">Anthropic key</label>
+        <input id="anthropicKey" type="password" placeholder="sk-ant-..." autocomplete="off" />
+
+        <label for="groqKey">Groq key</label>
+        <input id="groqKey" type="password" placeholder="gsk_..." autocomplete="off" />
+
+        <label for="geminiKey">Gemini key</label>
+        <input id="geminiKey" type="password" placeholder="AIza..." autocomplete="off" />
+      </section>
+
+      <section>
+        <h2>Model per provider</h2>
+        <label for="openaiModel">OpenAI model</label>
+        <input id="openaiModel" type="text" placeholder="gpt-4o-mini" />
+
+        <label for="anthropicModel">Anthropic model</label>
+        <input id="anthropicModel" type="text" placeholder="claude-3-5-haiku-latest" />
+
+        <label for="groqModel">Groq model</label>
+        <input id="groqModel" type="text" placeholder="llama-3.1-8b-instant" />
+
+        <label for="geminiModel">Gemini model</label>
+        <input id="geminiModel" type="text" placeholder="gemini-2.0-flash" />
+      </section>
+
+      <section class="cache">
+        <h2>Cache</h2>
+        <p id="cacheStats">Loading cache stats...</p>
+      </section>
+
+      <footer>
+        <button id="saveBtn" class="primary" type="button">Save settings</button>
+        <button id="clearCacheBtn" type="button">Clear cache</button>
+      </footer>
+
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="warning">API keys are stored locally in your browser profile.</p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
