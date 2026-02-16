@@ -417,3 +417,72 @@ function extractGeminiText(data) {
 
   return parts
     .map((part) => (part && typeof part.text === "string" ? part.text : ""))
+    .filter(Boolean)
+    .join("\n")
+    .trim();
+}
+
+function isGeminiPayloadCompatibilityError(message) {
+  const lower = String(message || "").toLowerCase();
+  return (
+    lower.includes("invalid json payload") ||
+    lower.includes("unknown name \"systeminstruction\"") ||
+    lower.includes("cannot find field")
+  );
+}
+
+function isGeminiModelLookupError(message) {
+  const lower = String(message || "").toLowerCase();
+  return (
+    lower.includes("not found") ||
+    lower.includes("not supported for generatecontent") ||
+    lower.includes("does not have a supported method") ||
+    lower.includes("unknown model")
+  );
+}
+
+function isGeminiRateLimitError(message) {
+  const lower = String(message || "").toLowerCase();
+  return lower.includes("rate limit reached");
+}
+
+async function parseJsonResponse(response, providerName) {
+  const textBody = await response.text();
+  let data = null;
+
+  try {
+    data = textBody ? JSON.parse(textBody) : null;
+  } catch (_error) {
+    if (!response.ok) {
+      throw new Error(`${providerName} request failed (${response.status}).`);
+    }
+    throw new Error(`${providerName} returned invalid JSON.`);
+  }
+
+  if (!response.ok) {
+    const rawProviderMessage =
+      (data && data.error && (data.error.message || data.error.type)) ||
+      (data && data.message) ||
+      `${providerName} request failed`;
+    const providerMessage = stringifyErrorDetail(rawProviderMessage);
+    const requestId = response.headers.get("x-request-id") || response.headers.get("request-id") || "";
+    const requestIdHint = requestId ? ` Request ID: ${requestId}.` : "";
+    const baseContext = `${providerName} ${response.status}: ${providerMessage}`;
+
+    if (response.status === 401) {
+      throw new Error(`${providerName} authentication failed (401). ${providerMessage}.${requestIdHint}`);
+    }
+
+    if (response.status === 403) {
+      throw new Error(`${providerName} request forbidden (403). ${providerMessage}.${requestIdHint}`);
+    }
+
+    if (response.status === 429) {
+      const retryAfter = response.headers.get("retry-after");
+      const retryHint = retryAfter ? ` Retry after about ${retryAfter} seconds.` : "";
+      throw new Error(`${providerName} rate limit reached. Please wait and try again.${retryHint}`);
+    }
+
+    if (response.status >= 500) {
+      throw new Error(`${providerName} is temporarily unavailable (${response.status}).`);
+    }
