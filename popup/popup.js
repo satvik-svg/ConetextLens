@@ -131,3 +131,69 @@ async function refreshCacheStats() {
 
 function setStatus(message, isError = false) {
   refs.status.textContent = message;
+  refs.status.classList.toggle("error", Boolean(isError));
+}
+
+function mergeSettings(candidate) {
+  const merged = structuredClone(DEFAULT_SETTINGS);
+  if (!candidate || typeof candidate !== "object") {
+    return merged;
+  }
+
+  const normalizedProvider = normalizeProvider(candidate.provider);
+  if (normalizedProvider) {
+    merged.provider = normalizedProvider;
+  }
+
+  for (const key of Object.keys(merged.apiKeys)) {
+    const apiKey = readApiKey(candidate, key);
+    if (apiKey) {
+      merged.apiKeys[key] = apiKey;
+    } else if (candidate.apiKeys && typeof candidate.apiKeys === "object" && hasOwnKey(candidate.apiKeys, key)) {
+      const value = candidate.apiKeys[key];
+      if (typeof value === "string") {
+        merged.apiKeys[key] = readSecret(value);
+      }
+    }
+  }
+
+  for (const key of Object.keys(merged.models)) {
+    const model = readModel(candidate, key);
+    if (model) {
+      merged.models[key] = model;
+    }
+  }
+
+  return merged;
+}
+
+function normalizeProvider(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  const normalized = value.trim().toLowerCase();
+  return SUPPORTED_PROVIDERS.includes(normalized) ? normalized : "";
+}
+
+function readModel(candidate, provider) {
+  const byProviderMap = readStringFromMap(candidate.models, provider);
+  if (byProviderMap) {
+    return byProviderMap;
+  }
+
+  return readString(candidate[`${provider}Model`]);
+}
+
+function readApiKey(candidate, provider) {
+  const byProviderMap = readSecretFromMap(candidate.apiKeys, provider);
+  if (byProviderMap) {
+    return byProviderMap;
+  }
+
+  const legacyCandidates = [
+    `${provider}ApiKey`,
+    `${provider}_api_key`,
+    `${provider}Key`,
+    `${provider}_key`
+  ];
+
