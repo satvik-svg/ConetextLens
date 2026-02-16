@@ -626,3 +626,73 @@ function hashString(value) {
       (hash << 24);
   }
   return (hash >>> 0).toString(16);
+}
+
+function sanitizeExplanation(value) {
+  return String(value || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function normalizeTerm(value) {
+  return String(value || "")
+    .trim()
+    .replace(/^[^\p{L}\p{N}_-]+|[^\p{L}\p{N}_-]+$/gu, "")
+    .slice(0, 64)
+    .toLowerCase();
+}
+
+function normalizeContext(value) {
+  return String(value || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1200);
+}
+
+function normalizeError(error) {
+  if (!error) {
+    return "Unexpected error";
+  }
+
+  if (typeof error === "string") {
+    return error;
+  }
+
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+
+  return "Unexpected error";
+}
+
+async function requestWithRetry(task, retries) {
+  let attempt = 0;
+  let delayMs = 500;
+
+  while (attempt <= retries) {
+    try {
+      return await task();
+    } catch (error) {
+      const message = normalizeError(error).toLowerCase();
+      const retryable =
+        message.includes("timed out") ||
+        message.includes("temporarily unavailable") ||
+        message.includes("network request failed");
+
+      if (!retryable || attempt === retries) {
+        throw error;
+      }
+
+      await sleep(delayMs);
+      delayMs *= 2;
+      attempt += 1;
+    }
+  }
+
+  throw new Error("Request failed.");
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
