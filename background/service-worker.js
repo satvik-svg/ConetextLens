@@ -347,3 +347,73 @@ function buildGeminiModelCandidates(configuredModel) {
     const normalized = normalizeGeminiModelName(candidate);
     if (!normalized || unique.includes(normalized)) {
       continue;
+    }
+    unique.push(normalized);
+  }
+
+  return unique;
+}
+
+function normalizeGeminiModelName(value) {
+  const raw = String(value || "").trim();
+  if (!raw) {
+    return "";
+  }
+  return raw.replace(/^models\//i, "");
+}
+
+function buildGeminiRequestPayloads(systemPrompt, userPrompt) {
+  const sharedConfig = {
+    generationConfig: {
+      temperature: 0.2,
+      maxOutputTokens: 220
+    }
+  };
+
+  return [
+    {
+      label: "with-systemInstruction",
+      allowFallback: true,
+      body: JSON.stringify({
+        ...sharedConfig,
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: userPrompt }]
+          }
+        ]
+      })
+    },
+    {
+      label: "inline-system",
+      allowFallback: false,
+      body: JSON.stringify({
+        ...sharedConfig,
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }]
+          }
+        ]
+      })
+    }
+  ];
+}
+
+function extractGeminiText(data) {
+  const parts =
+    data &&
+    data.candidates &&
+    data.candidates[0] &&
+    data.candidates[0].content &&
+    data.candidates[0].content.parts;
+
+  if (!Array.isArray(parts) || !parts.length) {
+    return "";
+  }
+
+  return parts
+    .map((part) => (part && typeof part.text === "string" ? part.text : ""))
