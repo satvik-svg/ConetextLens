@@ -955,3 +955,99 @@
     mutationObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.type === "childList" && (mutation.addedNodes.length || mutation.removedNodes.length)) {
+          scheduleHighlightReapply();
+          return;
+        }
+      }
+    });
+
+    mutationObserver.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+
+  function installHistoryHooks() {
+    if (window.__contextlensHistoryPatched) {
+      return;
+    }
+
+    window.__contextlensHistoryPatched = true;
+
+    const pushState = history.pushState;
+    const replaceState = history.replaceState;
+
+    history.pushState = function patchedPushState(...args) {
+      const result = pushState.apply(this, args);
+      window.dispatchEvent(new Event("contextlens:urlchange"));
+      return result;
+    };
+
+    history.replaceState = function patchedReplaceState(...args) {
+      const result = replaceState.apply(this, args);
+      window.dispatchEvent(new Event("contextlens:urlchange"));
+      return result;
+    };
+  }
+
+  function formatMeta(meta) {
+    if (!meta || typeof meta !== "object") {
+      return "";
+    }
+
+    const parts = [];
+    if (meta.provider) {
+      parts.push(meta.provider);
+    }
+    if (meta.model) {
+      parts.push(meta.model);
+    }
+    if (meta.cached) {
+      parts.push("cache hit");
+    }
+
+    return parts.join(" • ");
+  }
+
+  function generateId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `ctx-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  }
+
+  function buildPageKey() {
+    const parsed = new URL(location.href);
+    return `${parsed.hostname}${parsed.pathname}`;
+  }
+
+  function mergeSettings(candidate) {
+    if (!candidate || typeof candidate !== "object") {
+      return structuredClone(DEFAULT_SETTINGS);
+    }
+
+    const merged = structuredClone(DEFAULT_SETTINGS);
+
+    if (candidate.provider && typeof candidate.provider === "string" && SUPPORTED_PROVIDERS.includes(candidate.provider)) {
+      merged.provider = candidate.provider;
+    }
+
+    if (candidate.models && typeof candidate.models === "object") {
+      for (const key of Object.keys(merged.models)) {
+        if (candidate.models[key] && typeof candidate.models[key] === "string") {
+          merged.models[key] = candidate.models[key];
+        }
+      }
+    }
+
+    if (candidate.apiKeys && typeof candidate.apiKeys === "object") {
+      for (const key of Object.keys(merged.apiKeys)) {
+        if (typeof candidate.apiKeys[key] === "string") {
+          merged.apiKeys[key] = candidate.apiKeys[key];
+        }
+      }
+    }
+
+    return merged;
+  }
+
