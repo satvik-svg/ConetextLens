@@ -277,3 +277,73 @@ async function requestGroq({ model, apiKey, systemPrompt, userPrompt }) {
   if (!text) {
     throw new Error("Groq returned an empty response.");
   }
+
+  return text;
+}
+
+async function requestGemini({ model, apiKey, systemPrompt, userPrompt }) {
+  const modelCandidates = buildGeminiModelCandidates(model);
+  const encodedApiKey = encodeURIComponent(apiKey);
+  const requestPayloads = buildGeminiRequestPayloads(systemPrompt, userPrompt);
+  const attempted = [];
+  let lastModelLookupError = "";
+  let lastRateLimitError = "";
+
+  for (const version of ["v1", "v1beta"]) {
+    for (const candidateModel of modelCandidates) {
+      const encodedModel = encodeURIComponent(candidateModel);
+      const endpoint = `https://generativelanguage.googleapis.com/${version}/models/${encodedModel}:generateContent?key=${encodedApiKey}`;
+      for (const payload of requestPayloads) {
+        attempted.push(`${version}:${candidateModel}:${payload.label}`);
+        try {
+          const response = await fetchWithTimeout(endpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: payload.body
+          });
+
+          const data = await parseJsonResponse(response, `Gemini ${version}/${candidateModel}`);
+          const text = extractGeminiText(data);
+          if (!text) {
+            throw new Error("Gemini returned an empty response.");
+          }
+          return text;
+        } catch (error) {
+          const message = normalizeError(error);
+          if (isGeminiRateLimitError(message)) {
+            lastRateLimitError = message;
+            break;
+          }
+          if (isGeminiModelLookupError(message)) {
+            lastModelLookupError = message;
+            break;
+          }
+          if (isGeminiPayloadCompatibilityError(message) && payload.allowFallback) {
+            continue;
+          }
+          throw error;
+        }
+      }
+    }
+  }
+
+  if (lastRateLimitError) {
+    throw new Error(`${lastRateLimitError} Try again later, or switch provider in ContextLens settings.`);
+  }
+
+  const tried = attempted.join(", ");
+  const details = lastModelLookupError ? ` Last error: ${lastModelLookupError}` : "";
+  throw new Error(`Gemini model not available for generateContent. Tried ${tried}.${details}`);
+}
+
+function buildGeminiModelCandidates(configuredModel) {
+  const configured = normalizeGeminiModelName(configuredModel);
+  const fallbacks = ["gemini-2.0-flash", "gemini-1.5-flash", "gemini-1.5-flash-latest"];
+  const unique = [];
+
+  for (const candidate of [configured, ...fallbacks]) {
+    const normalized = normalizeGeminiModelName(candidate);
+    if (!normalized || unique.includes(normalized)) {
+      continue;
