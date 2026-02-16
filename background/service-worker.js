@@ -137,3 +137,73 @@ async function handleExplainTerm(payload) {
       2
     );
 
+    const cleanExplanation = sanitizeExplanation(explanation);
+
+    await setCachedExplanation(cacheKey, {
+      explanation: cleanExplanation,
+      provider,
+      model,
+      createdAt: Date.now(),
+      lastAccess: Date.now()
+    });
+
+    return {
+      explanation: cleanExplanation,
+      meta: {
+        provider,
+        model,
+        cached: false
+      }
+    };
+  })().finally(() => {
+    inFlightRequests.delete(cacheKey);
+  });
+
+  inFlightRequests.set(cacheKey, requestPromise);
+  return requestPromise;
+}
+
+async function requestExplanationFromProvider({ provider, model, apiKey, term, context, language }) {
+  const systemPrompt = [
+    "You explain unfamiliar technical or domain terms for users reading AI chatbot responses.",
+    "Reply in plain text only (no Markdown headings, no code blocks).",
+    "Keep it concise: 2-4 sentences plus one short real-world example when useful.",
+    `Prefer the user's language when possible (${language}).`
+  ].join(" ");
+
+  const userPrompt = [
+    `Term: ${term}`,
+    context ? `Nearby context: ${context}` : "Nearby context: (none)",
+    "Explain the term in this context."
+  ].join("\n");
+
+  if (provider === "openai") {
+    return requestOpenAI({ model, apiKey, systemPrompt, userPrompt });
+  }
+
+  if (provider === "anthropic") {
+    return requestAnthropic({ model, apiKey, systemPrompt, userPrompt });
+  }
+
+  if (provider === "groq") {
+    return requestGroq({ model, apiKey, systemPrompt, userPrompt });
+  }
+
+  if (provider === "gemini") {
+    return requestGemini({ model, apiKey, systemPrompt, userPrompt });
+  }
+
+  throw new Error(`Unsupported provider: ${provider}`);
+}
+
+async function requestOpenAI({ model, apiKey, systemPrompt, userPrompt }) {
+  const response = await fetchWithTimeout("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      max_tokens: 220,
