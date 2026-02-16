@@ -766,3 +766,73 @@ function readApiKey(candidate, provider) {
     `${provider}_key`
   ];
 
+  if (provider === "openai") {
+    legacyCandidates.push("apiKey");
+    legacyCandidates.push("openAIKey");
+    legacyCandidates.push("openAiKey");
+    legacyCandidates.push("openAIApiKey");
+    legacyCandidates.push("openAiApiKey");
+  }
+
+  for (const fieldName of legacyCandidates) {
+    const value = readSecret(candidate[fieldName]);
+    if (value) {
+      return value;
+    }
+  }
+
+  return "";
+}
+
+function readStringFromMap(mapValue, provider) {
+  if (!mapValue || typeof mapValue !== "object") {
+    return "";
+  }
+
+  for (const [key, value] of Object.entries(mapValue)) {
+    if (String(key).trim().toLowerCase() !== provider) {
+      continue;
+    }
+    const normalized = readString(value);
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return "";
+}
+
+function readSecretFromMap(mapValue, provider) {
+  if (!mapValue || typeof mapValue !== "object") {
+    return "";
+  }
+
+  for (const [key, value] of Object.entries(mapValue)) {
+    if (String(key).trim().toLowerCase() !== provider) {
+      continue;
+    }
+    const normalized = readSecret(value);
+    if (normalized) {
+      return normalized;
+    }
+  }
+
+  return "";
+}
+
+function readString(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  return value.trim();
+}
+
+function readSecret(value) {
+  let normalized = readString(value);
+  if (!normalized) {
+    return "";
+  }
+
+  normalized = stripWrappingQuotes(normalized);
+  const assignmentMatch = normalized.match(/^(?:[A-Z0-9_]*API[_-]?KEY|[A-Z0-9_]*KEY)\s*=\s*(.+)$/i);
+  if (assignmentMatch && assignmentMatch[1]) {
