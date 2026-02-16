@@ -476,3 +476,99 @@
 
   function reapplyAllHighlights() {
     for (const record of highlightMap.values()) {
+      const existing = document.querySelector(`[${HIGHLIGHT_ATTR}="${cssEscape(record.id)}"]`);
+      if (existing) {
+        continue;
+      }
+
+      const container = findBestContainerForRecord(record);
+      if (!container) {
+        continue;
+      }
+
+      applyHighlightRecord(record, container);
+    }
+  }
+
+  function applyHighlightRecord(record, container) {
+    if (!record || !container) {
+      return null;
+    }
+
+    const alreadyPresent = container.querySelector(`[${HIGHLIGHT_ATTR}="${cssEscape(record.id)}"]`);
+    if (alreadyPresent) {
+      return alreadyPresent;
+    }
+
+    const rangeInfo = resolveRangeInContainer(container, record);
+    if (!rangeInfo) {
+      return null;
+    }
+
+    let createdHighlight = null;
+    const marker = new Mark(container);
+    marker.markRanges([
+      {
+        start: rangeInfo.start,
+        length: rangeInfo.length
+      }
+    ], {
+      element: "span",
+      className: HIGHLIGHT_CLASS,
+      each(node) {
+        node.setAttribute(HIGHLIGHT_ATTR, record.id);
+        node.setAttribute("tabindex", "0");
+        node.setAttribute("role", "button");
+        node.setAttribute("aria-label", `Show explanation for ${record.term}`);
+        createdHighlight = node;
+      }
+    });
+
+    return createdHighlight;
+  }
+
+  function resolveRangeInContainer(container, record) {
+    const text = getContainerText(container);
+    const term = record.term;
+    if (!text || !term) {
+      return null;
+    }
+
+    const lowerText = text.toLowerCase();
+    const lowerTerm = term.toLowerCase();
+
+    if (Number.isFinite(record.startOffset)) {
+      const offset = Number(record.startOffset);
+      const slice = lowerText.slice(offset, offset + term.length);
+      if (slice === lowerTerm) {
+        return { start: offset, length: term.length };
+      }
+    }
+
+    const candidates = findAllIndices(lowerText, lowerTerm);
+    if (!candidates.length) {
+      return null;
+    }
+
+    let best = candidates[0];
+    let bestScore = -Infinity;
+
+    for (const idx of candidates) {
+      const score = computeAnchorScore(text, idx, term.length, record.contextBefore, record.contextAfter);
+      if (score > bestScore) {
+        bestScore = score;
+        best = idx;
+      }
+    }
+
+    return { start: best, length: term.length };
+  }
+
+  function computeAnchorScore(text, termStart, termLength, before, after) {
+    let score = 0;
+
+    const localBefore = normalizeWhitespace(text.slice(Math.max(0, termStart - 48), termStart));
+    const localAfter = normalizeWhitespace(text.slice(termStart + termLength, termStart + termLength + 48));
+
+    if (before) {
+      const normalizedBefore = normalizeWhitespace(before);
