@@ -764,3 +764,98 @@
       return;
     }
 
+    popupState = null;
+    popupRefs.panel.style.display = "none";
+  }
+
+  function positionPopup() {
+    if (!popupRefs || !popupState || !popupState.isOpen) {
+      return;
+    }
+
+    const rect = getPopupAnchorRect();
+    if (!rect) {
+      return;
+    }
+
+    const panel = popupRefs.panel;
+    const viewport = window.visualViewport || {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      offsetLeft: 0,
+      offsetTop: 0
+    };
+
+    const panelRect = panel.getBoundingClientRect();
+
+    let x = rect.left + viewport.offsetLeft;
+    let y = rect.bottom + viewport.offsetTop + POPUP_GAP;
+
+    const rightLimit = viewport.offsetLeft + viewport.width - POPUP_VIEWPORT_PADDING;
+    const bottomLimit = viewport.offsetTop + viewport.height - POPUP_VIEWPORT_PADDING;
+
+    if (y + panelRect.height > bottomLimit) {
+      y = rect.top + viewport.offsetTop - panelRect.height - POPUP_GAP;
+    }
+
+    if (x + panelRect.width > rightLimit) {
+      x = rightLimit - panelRect.width;
+    }
+
+    const leftLimit = viewport.offsetLeft + POPUP_VIEWPORT_PADDING;
+    if (x < leftLimit) {
+      x = leftLimit;
+    }
+
+    const topLimit = viewport.offsetTop + POPUP_VIEWPORT_PADDING;
+    if (y < topLimit) {
+      y = topLimit;
+    }
+
+    panel.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  }
+
+  function getPopupAnchorRect() {
+    if (!popupState) {
+      return null;
+    }
+
+    if (popupState.anchorElement && popupState.anchorElement.isConnected) {
+      const elementRect = popupState.anchorElement.getBoundingClientRect();
+      if (elementRect.width || elementRect.height) {
+        return elementRect;
+      }
+    }
+
+    if (popupState.anchorRange) {
+      const rect = getSelectionRect(popupState.anchorRange);
+      if (rect) {
+        return rect;
+      }
+    }
+
+    if (popupState.fallbackRect) {
+      return popupState.fallbackRect;
+    }
+
+    return null;
+  }
+
+  function getSelectionRect(range) {
+    if (!range) {
+      return null;
+    }
+
+    const rects = range.getClientRects();
+    if (rects && rects.length > 0) {
+      for (const rect of rects) {
+        if (rect.width > 0 || rect.height > 0) {
+          return rect;
+        }
+      }
+    }
+
+    const rect = range.getBoundingClientRect();
+    if (!rect || (!rect.width && !rect.height)) {
+      return null;
+    }
