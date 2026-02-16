@@ -668,3 +668,99 @@
       const node = walker.currentNode;
       const len = node.nodeValue.length;
 
+      if (!foundStart) {
+        if (node === range.startContainer) {
+          start += range.startOffset;
+          foundStart = true;
+        } else {
+          start += len;
+        }
+      }
+
+      if (!foundEnd) {
+        if (node === range.endContainer) {
+          end += range.endOffset;
+          foundEnd = true;
+        } else {
+          end += len;
+        }
+      }
+
+      if (foundStart && foundEnd) {
+        break;
+      }
+    }
+
+    if (!foundStart || !foundEnd || end <= start) {
+      return null;
+    }
+
+    return {
+      start,
+      end,
+      length: end - start
+    };
+  }
+
+  function getContainerText(container) {
+    return container && container.textContent ? container.textContent : "";
+  }
+
+  function normalizeWhitespace(value) {
+    return String(value || "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function findExistingHighlight(term, before, after) {
+    const normalizedTerm = term.toLowerCase();
+    const normalizedBefore = normalizeWhitespace(before);
+    const normalizedAfter = normalizeWhitespace(after);
+
+    for (const record of highlightMap.values()) {
+      if (record.term.toLowerCase() !== normalizedTerm) {
+        continue;
+      }
+
+      const storedBefore = normalizeWhitespace(record.contextBefore);
+      const storedAfter = normalizeWhitespace(record.contextAfter);
+      const beforeMatch = !normalizedBefore || !storedBefore || storedBefore.endsWith(normalizedBefore.slice(-12));
+      const afterMatch = !normalizedAfter || !storedAfter || storedAfter.startsWith(normalizedAfter.slice(0, 12));
+
+      if (beforeMatch && afterMatch) {
+        return record;
+      }
+    }
+
+    return null;
+  }
+
+  function openPopup({ term, explanation, meta, anchorElement, anchorRange, fallbackRect, isLoading, isError }) {
+    if (!popupRefs) {
+      return;
+    }
+
+    popupState = {
+      isOpen: true,
+      term,
+      explanation,
+      meta,
+      anchorElement: anchorElement || null,
+      anchorRange: anchorRange ? anchorRange.cloneRange() : null,
+      fallbackRect: fallbackRect || null
+    };
+
+    popupRefs.title.textContent = `ContextLens: ${term}`;
+    popupRefs.body.textContent = explanation;
+    popupRefs.body.classList.toggle("error", Boolean(isError));
+    popupRefs.meta.textContent = meta || (isLoading ? "" : "Cached locally");
+    popupRefs.panel.style.display = "block";
+
+    positionPopup();
+  }
+
+  function closePopup() {
+    if (!popupRefs) {
+      return;
+    }
+
