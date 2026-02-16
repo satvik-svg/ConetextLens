@@ -572,3 +572,99 @@
 
     if (before) {
       const normalizedBefore = normalizeWhitespace(before);
+      if (localBefore.endsWith(normalizedBefore)) {
+        score += 3;
+      }
+      if (localBefore.includes(normalizedBefore.slice(-12))) {
+        score += 2;
+      }
+    }
+
+    if (after) {
+      const normalizedAfter = normalizeWhitespace(after);
+      if (localAfter.startsWith(normalizedAfter)) {
+        score += 3;
+      }
+      if (localAfter.includes(normalizedAfter.slice(0, 12))) {
+        score += 2;
+      }
+    }
+
+    return score;
+  }
+
+  function findBestContainerForRecord(record) {
+    const containers = getResponseContainers();
+    if (!containers.length) {
+      return null;
+    }
+
+    let best = null;
+    let bestScore = -Infinity;
+
+    for (const container of containers) {
+      const text = getContainerText(container);
+      const normalizedText = normalizeWhitespace(text);
+      if (!normalizedText || !normalizedText.toLowerCase().includes(record.term.toLowerCase())) {
+        continue;
+      }
+
+      let score = 0;
+      if (record.containerHint) {
+        const normalizedHint = normalizeWhitespace(record.containerHint).toLowerCase();
+        if (normalizedText.toLowerCase().includes(normalizedHint)) {
+          score += 4;
+        }
+      }
+      if (record.contextBefore && normalizedText.includes(normalizeWhitespace(record.contextBefore))) {
+        score += 2;
+      }
+      if (record.contextAfter && normalizedText.includes(normalizeWhitespace(record.contextAfter))) {
+        score += 2;
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = container;
+      }
+    }
+
+    return best || containers[0];
+  }
+
+  function buildContextInfo(container, sourceRange, term) {
+    const text = getContainerText(container);
+    const offsets = getRangeOffsetsInContainer(container, sourceRange);
+    const safeStart = offsets && Number.isFinite(offsets.start) ? offsets.start : Math.max(0, text.toLowerCase().indexOf(term.toLowerCase()));
+    const safeEnd = Math.min(text.length, safeStart + term.length);
+
+    const before = normalizeWhitespace(text.slice(Math.max(0, safeStart - 36), safeStart));
+    const after = normalizeWhitespace(text.slice(safeEnd, Math.min(text.length, safeEnd + 36)));
+    const snippetStart = Math.max(0, safeStart - 200);
+    const snippetEnd = Math.min(text.length, safeEnd + 200);
+
+    return {
+      startOffset: safeStart,
+      contextBefore: before,
+      contextAfter: after,
+      contextSnippet: normalizeWhitespace(text.slice(snippetStart, snippetEnd)),
+      containerHint: normalizeWhitespace(text.slice(0, 120))
+    };
+  }
+
+  function getRangeOffsetsInContainer(container, sourceRange) {
+    const range = sourceRange.cloneRange();
+    if (!container.contains(range.startContainer) || !container.contains(range.endContainer)) {
+      return null;
+    }
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+    let start = 0;
+    let end = 0;
+    let foundStart = false;
+    let foundEnd = false;
+
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const len = node.nodeValue.length;
+
