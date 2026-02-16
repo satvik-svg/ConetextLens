@@ -1051,3 +1051,99 @@
     return merged;
   }
 
+  function findAllIndices(haystack, needle) {
+    const indices = [];
+    if (!needle || !haystack) {
+      return indices;
+    }
+
+    let from = 0;
+    while (from < haystack.length) {
+      const idx = haystack.indexOf(needle, from);
+      if (idx === -1) {
+        break;
+      }
+      indices.push(idx);
+      from = idx + Math.max(1, needle.length);
+    }
+
+    return indices;
+  }
+
+  function sendRuntimeMessage(payload) {
+    return new Promise((resolve, reject) => {
+      chrome.runtime.sendMessage(payload, (response) => {
+        const runtimeError = chrome.runtime.lastError;
+        if (runtimeError) {
+          reject(new Error(normalizeRuntimeErrorMessage(runtimeError.message)));
+          return;
+        }
+        resolve(response);
+      });
+    });
+  }
+
+  function normalizeUserFacingError(error) {
+    if (!error) {
+      return "Unknown error";
+    }
+
+    if (error instanceof Error && typeof error.message === "string" && error.message.trim()) {
+      return error.message.trim();
+    }
+
+    if (typeof error === "string" && error.trim()) {
+      return error.trim();
+    }
+
+    return "Unknown error";
+  }
+
+  function normalizeRuntimeErrorMessage(message) {
+    const text = String(message || "").trim();
+    const lower = text.toLowerCase();
+
+    if (
+      lower.includes("extension context invalidated") ||
+      lower.includes("receiving end does not exist") ||
+      lower.includes("message port closed before a response was received")
+    ) {
+      return EXTENSION_RELOAD_ERROR;
+    }
+
+    return text || "Unexpected runtime error";
+  }
+
+  function storageGet(key) {
+    return new Promise((resolve, reject) => {
+      chrome.storage.local.get([key], (result) => {
+        const runtimeError = chrome.runtime.lastError;
+        if (runtimeError) {
+          reject(new Error(runtimeError.message));
+          return;
+        }
+        resolve(result || {});
+      });
+    });
+  }
+
+  function storageSet(value) {
+    return new Promise((resolve, reject) => {
+      chrome.storage.local.set(value, () => {
+        const runtimeError = chrome.runtime.lastError;
+        if (runtimeError) {
+          reject(new Error(runtimeError.message));
+          return;
+        }
+        resolve();
+      });
+    });
+  }
+
+  function cssEscape(value) {
+    if (window.CSS && typeof window.CSS.escape === "function") {
+      return window.CSS.escape(value);
+    }
+    return String(value).replace(/"/g, '\\"');
+  }
+})();
