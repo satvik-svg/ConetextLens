@@ -82,3 +82,87 @@
           range.length > 0 &&
           range.start >= 0
         );
+      })
+      .map(function (range) {
+        return {
+          start: Math.floor(range.start),
+          length: Math.floor(range.length)
+        };
+      });
+  }
+
+  function Mark(ctx) {
+    this.ctx = ctx;
+  }
+
+  Mark.prototype.markRanges = function (ranges, options) {
+    var self = this;
+    var opts = options || {};
+    var normalized = normalizeRanges(ranges);
+    var elementTag = opts.element || "mark";
+    var className = opts.className || "";
+    var each = typeof opts.each === "function" ? opts.each : null;
+    var done = typeof opts.done === "function" ? opts.done : null;
+
+    normalized.forEach(function (entry) {
+      var index = getTextNodes(self.ctx);
+      var startRef = findNodeOffset(index, entry.start);
+      var endRef = findNodeOffset(index, entry.start + entry.length);
+
+      if (!startRef || !endRef) {
+        return;
+      }
+
+      var range = self.ctx.ownerDocument.createRange();
+      try {
+        range.setStart(startRef.node, startRef.offset);
+        range.setEnd(endRef.node, endRef.offset);
+      } catch (_err) {
+        return;
+      }
+
+      var wrapper = self.ctx.ownerDocument.createElement(elementTag);
+      if (className) {
+        wrapper.className = className;
+      }
+
+      var fragment;
+      try {
+        fragment = range.extractContents();
+      } catch (_err2) {
+        return;
+      }
+
+      wrapper.appendChild(fragment);
+      range.insertNode(wrapper);
+
+      if (each) {
+        each(wrapper);
+      }
+    });
+
+    if (done) {
+      done();
+    }
+  };
+
+  Mark.prototype.unmark = function (options) {
+    var opts = options || {};
+    var className = opts.className || "";
+    var selector = className ? "mark." + className + ", span." + className : "mark, span";
+    var elements = this.ctx.querySelectorAll(selector);
+
+    for (var i = 0; i < elements.length; i += 1) {
+      var el = elements[i];
+      if (!el.parentNode) {
+        continue;
+      }
+      while (el.firstChild) {
+        el.parentNode.insertBefore(el.firstChild, el);
+      }
+      el.parentNode.removeChild(el);
+    }
+  };
+
+  global.Mark = Mark;
+})(window);
