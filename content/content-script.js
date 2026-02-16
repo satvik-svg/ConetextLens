@@ -859,3 +859,99 @@
     if (!rect || (!rect.width && !rect.height)) {
       return null;
     }
+
+    return rect;
+  }
+
+  function isInsidePopup(target) {
+    if (!target || !(target instanceof Node) || !popupRefs) {
+      return false;
+    }
+
+    const root = target.getRootNode && target.getRootNode();
+    return root === popupRefs.host.shadowRoot;
+  }
+
+  function normalizeSelectedTerm(value) {
+    const cleaned = (value || "")
+      .trim()
+      .replace(/^[^\p{L}\p{N}_-]+|[^\p{L}\p{N}_-]+$/gu, "");
+
+    if (!cleaned || cleaned.length > 64 || /\s/.test(cleaned)) {
+      return "";
+    }
+
+    return cleaned;
+  }
+
+  function findClosestResponseContainer(node) {
+    if (!(node instanceof Node)) {
+      return null;
+    }
+
+    const asElement = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    if (!asElement) {
+      return null;
+    }
+
+    const selectors = getSiteSelectors();
+    for (const selector of selectors) {
+      const hit = asElement.closest(selector);
+      if (hit && hit.textContent && hit.textContent.trim().length > 15) {
+        return hit;
+      }
+    }
+
+    const fallback = asElement.closest("main");
+    return fallback || null;
+  }
+
+  function getResponseContainers() {
+    const selectors = getSiteSelectors();
+    const unique = new Set();
+    const containers = [];
+
+    for (const selector of selectors) {
+      const matches = document.querySelectorAll(selector);
+      for (const node of matches) {
+        if (!(node instanceof Element)) {
+          continue;
+        }
+        if (!node.textContent || node.textContent.trim().length < 15) {
+          continue;
+        }
+        if (unique.has(node)) {
+          continue;
+        }
+        unique.add(node);
+        containers.push(node);
+      }
+    }
+
+    if (!containers.length) {
+      const fallback = document.querySelector("main");
+      if (fallback) {
+        containers.push(fallback);
+      }
+    }
+
+    return containers;
+  }
+
+  function getSiteSelectors() {
+    const host = location.hostname;
+    const config = SITE_CONFIGS[host];
+    if (!config) {
+      return ["main article", "main"];
+    }
+    return config.selectors;
+  }
+
+  function startMutationObserver() {
+    if (mutationObserver || !document.body) {
+      return;
+    }
+
+    mutationObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "childList" && (mutation.addedNodes.length || mutation.removedNodes.length)) {
