@@ -93,3 +93,99 @@
     document.addEventListener("keydown", onDocumentKeyDown, true);
 
     window.addEventListener("resize", onViewportChange, { passive: true });
+    window.addEventListener("scroll", onViewportChange, { passive: true });
+    window.addEventListener("contextlens:urlchange", onPotentialUrlChange);
+    window.addEventListener("popstate", onPotentialUrlChange);
+
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "local") {
+        return;
+      }
+      if (changes[STORAGE_KEYS.SETTINGS]) {
+        settings = mergeSettings(changes[STORAGE_KEYS.SETTINGS].newValue);
+      }
+      if (changes[STORAGE_KEYS.HIGHLIGHTS]) {
+        loadHighlightsForCurrentPage().then(scheduleHighlightReapply).catch(() => {});
+      }
+    });
+  }
+
+  function setupPopup() {
+    let host = document.getElementById(POPUP_HOST_ID);
+    if (!host) {
+      host = document.createElement("div");
+      host.id = POPUP_HOST_ID;
+      host.style.position = "fixed";
+      host.style.left = "0";
+      host.style.top = "0";
+      host.style.width = "0";
+      host.style.height = "0";
+      host.style.zIndex = "2147483647";
+      host.style.pointerEvents = "none";
+      document.documentElement.appendChild(host);
+    }
+
+    const shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
+    shadow.innerHTML = `
+      <style>
+        :host {
+          all: initial;
+        }
+        .panel {
+          all: initial;
+          font-family: "SF Pro Text", "Segoe UI", sans-serif;
+          position: absolute;
+          width: ${POPUP_MAX_WIDTH}px;
+          max-width: min(${POPUP_MAX_WIDTH}px, calc(100vw - 16px));
+          background: #0f172a;
+          color: #e2e8f0;
+          border: 1px solid #334155;
+          border-radius: 10px;
+          box-shadow: 0 10px 28px rgba(2, 6, 23, 0.45);
+          overflow: hidden;
+          pointer-events: auto;
+          display: none;
+        }
+        .header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 10px 12px;
+          border-bottom: 1px solid #334155;
+          background: #111827;
+          gap: 10px;
+        }
+        .title {
+          font-size: 13px;
+          line-height: 1.2;
+          color: #cbd5e1;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 250px;
+        }
+        .close {
+          all: unset;
+          color: #94a3b8;
+          cursor: pointer;
+          font-size: 16px;
+          line-height: 1;
+          padding: 2px 4px;
+          border-radius: 6px;
+        }
+        .close:hover,
+        .close:focus-visible {
+          background: #1e293b;
+          color: #f8fafc;
+          outline: none;
+        }
+        .body {
+          display: block;
+          padding: 12px;
+          font-size: 13px;
+          line-height: 1.5;
+          color: #f1f5f9;
+          max-height: 260px;
+          overflow: auto;
+          white-space: pre-wrap;
+          word-break: break-word;
