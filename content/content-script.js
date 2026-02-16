@@ -285,3 +285,99 @@
         explanation: existing.explanation,
         meta: formatMeta(existing.meta),
         anchorElement: existingElement,
+        fallbackRect: anchorRect
+      });
+      return;
+    }
+
+    openPopup({
+      term,
+      explanation: "Loading explanation...",
+      meta: "",
+      anchorRange: sourceRange,
+      fallbackRect: anchorRect,
+      isLoading: true
+    });
+
+    try {
+      const response = await sendRuntimeMessage({
+        type: MESSAGE_TYPES.EXPLAIN_TERM,
+        term,
+        context: contextInfo.contextSnippet,
+        language: navigator.language || "en-US",
+        pageKey: currentPageKey
+      });
+
+      if (!response || !response.ok) {
+        throw new Error(response && response.error ? response.error : "Unable to generate explanation");
+      }
+
+      const record = {
+        id: generateId(),
+        term,
+        explanation: response.explanation,
+        contextBefore: contextInfo.contextBefore,
+        contextAfter: contextInfo.contextAfter,
+        contextSnippet: contextInfo.contextSnippet,
+        containerHint: contextInfo.containerHint,
+        startOffset: contextInfo.startOffset,
+        createdAt: Date.now(),
+        meta: response.meta || {}
+      };
+
+      const highlightedElement = applyHighlightRecord(record, responseContainer);
+      highlightMap.set(record.id, record);
+      await persistHighlightsForCurrentPage();
+
+      openPopup({
+        term,
+        explanation: response.explanation,
+        meta: formatMeta(response.meta),
+        anchorElement: highlightedElement,
+        anchorRange: sourceRange,
+        fallbackRect: anchorRect
+      });
+    } catch (error) {
+      const userFacingError = normalizeUserFacingError(error);
+      openPopup({
+        term,
+        explanation: `ContextLens error: ${userFacingError}`,
+        meta: "",
+        anchorRange: sourceRange,
+        fallbackRect: anchorRect,
+        isError: true
+      });
+    }
+  }
+
+  function onDocumentClick(event) {
+    if (isInsidePopup(event.target)) {
+      return;
+    }
+
+    const highlightElement = event.target.closest(`[${HIGHLIGHT_ATTR}]`);
+    if (!highlightElement) {
+      return;
+    }
+
+    const highlightId = highlightElement.getAttribute(HIGHLIGHT_ATTR);
+    const record = highlightMap.get(highlightId);
+    if (!record) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    openPopup({
+      term: record.term,
+      explanation: record.explanation,
+      meta: formatMeta(record.meta),
+      anchorElement: highlightElement
+    });
+  }
+
+  function onDocumentKeyDown(event) {
+    if (event.key === "Escape") {
+      closePopup();
+      return;
