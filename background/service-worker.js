@@ -486,3 +486,73 @@ async function parseJsonResponse(response, providerName) {
     if (response.status >= 500) {
       throw new Error(`${providerName} is temporarily unavailable (${response.status}).`);
     }
+
+    throw new Error(`${baseContext}.${requestIdHint}`);
+  }
+
+  return data;
+}
+
+async function fetchWithTimeout(url, options, timeoutMs = 25000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+  } catch (error) {
+    if (error && error.name === "AbortError") {
+      throw new Error("Request timed out.");
+    }
+    throw new Error("Network request failed.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function consumeRateLimitToken(provider) {
+  const config = RATE_LIMITS[provider] || RATE_LIMITS.openai;
+  const now = Date.now();
+
+  const state = limiterState.get(provider) || {
+    tokens: config.capacity,
+    lastRefill: now
+  };
+
+  const elapsed = now - state.lastRefill;
+  state.tokens = Math.min(config.capacity, state.tokens + elapsed * config.refillPerMs);
+  state.lastRefill = now;
+
+  if (state.tokens < 1) {
+    limiterState.set(provider, state);
+    throw new Error("Too many requests. Slow down and try again in a few seconds.");
+  }
+
+  state.tokens -= 1;
+  limiterState.set(provider, state);
+}
+
+async function getCachedExplanation(cacheKey) {
+  const cache = await loadPrunedCache();
+  const entry = cache[cacheKey];
+  if (!entry) {
+    return null;
+  }
+
+  entry.lastAccess = Date.now();
+  await storageSet({ [STORAGE_KEYS.CACHE]: cache });
+  return entry;
+}
+
+async function setCachedExplanation(cacheKey, value) {
+  const cache = await loadPrunedCache();
+  cache[cacheKey] = value;
+
+  const pruned = pruneCache(cache);
+  await storageSet({ [STORAGE_KEYS.CACHE]: pruned });
+}
+
+async function clearCache() {
+  await storageSet({ [STORAGE_KEYS.CACHE]: {} });
